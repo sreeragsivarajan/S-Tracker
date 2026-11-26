@@ -6,6 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="S Tracker">
 <meta name="theme-color" content="#0a1020">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <title>S Tracker</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -78,7 +80,7 @@ const big=(cls,t,a,t2)=>'<div class="big '+cls+'"><small>'+t+'</small><b>'+a+'</
 function go(t){if(t)tab=t;
 $('nav').innerHTML=TABS.map(x=>'<button class="'+(x[0]===tab?'on':'')+'" onclick="go(\''+x[0]+'\')"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
 const v={today:vToday,att:vAtt,pend:vPend,paid:vPaid,set:vSet}[tab];
-$('main').innerHTML='<h1>S Tracker</h1>'+v();window.scrollTo(0,0)}
+$('main').innerHTML='<h1>S Tracker</h1>'+(tab==='today'||tab==='att'?banner():'')+v();window.scrollTo(0,0)}
 
 function vToday(){return '<div class="card"><h2>Did you work today?</h2><label>Date</label><input type="date" id="d" value="'+todayISO()+'">'+
 '<div class="row"><div><label>Start</label><input type="time" id="s"></div><div><label>End</label><input type="time" id="e"></div></div>'+
@@ -100,7 +102,7 @@ function rows(l,paid){return l.length?l.map(e=>'<div class="it">'+(paid===0?'<in
 function vAtt(){const l=inM(),x=sum(l),p=sum(inM('paid')),q=sum(inM('pending'));
 return monthSel()+'<div class="card"><h2>Monthly Summary</h2><p class="mut">'+x.d+' days · '+hm(x.m)+'</p><div class="stat"><div><small>Paid</small><b>'+eur(p.a)+'</b></div><div><small>Pending</small><b>'+eur(q.a)+'</b></div></div></div>'+
 big('b','TOTAL WORKED',hm(x.m),x.d+' days')+'<div class="card">'+rows(l,2)+'</div>'+
-(l.length?'<button class="p" onclick="pdf(\'summary\')">Monthly summary (PDF)</button>':'')}
+(l.length?'<button class="p" onclick="pdf(\'summary\')">Monthly summary (PDF)</button><div style="height:10px"></div><button class="o" onclick="emailMonth(month)">Email report + backup</button>':'')}
 function vPend(){const l=inM('pending'),x=sum(l);
 return monthSel()+'<h2>Pending</h2>'+big('b','AMOUNT PENDING',eur(x.a),hm(x.m)+' · '+x.d+' days')+'<div class="card">'+rows(l,0)+'</div>'+
 (l.length?'<button class="p" onclick="markPaid()">Mark selected as paid</button><div style="height:10px"></div><button class="o" onclick="pdf(\'pending\')">Work report (PDF)</button>':'')}
@@ -114,10 +116,10 @@ function unpay(){if(!confirm('Move all paid days of this month back to pending?'
 function del(id){if(!confirm('Delete this entry?'))return;S.entries=S.entries.filter(e=>e.id!==id);save();go()}
 
 function vSet(){const s=S.settings;return '<div class="card"><label>Your name</label><input id="sn" value="'+esc(s.name)+'"><label>Employer</label><input id="se" value="'+esc(s.employer)+'">'+
-'<label>Hourly rate (€)</label><input id="sr" type="number" step="0.01" inputmode="decimal" value="'+s.rate+'"><div style="height:14px"></div><button class="p" onclick="saveSet()">Save settings</button></div>'+
+'<label>Hourly rate (€)</label><input id="sr" type="number" step="0.01" inputmode="decimal" value="'+s.rate+'"><label>Your email (shown in the monthly reminder)</label><input id="sm" type="email" inputmode="email" value="'+esc(s.email)+'"><div style="height:14px"></div><button class="p" onclick="saveSet()">Save settings</button></div>'+
 '<div class="card"><h2>Backup</h2><p class="mut">Save a backup file regularly and keep it in iCloud or Google Drive.</p><button onclick="backup()">Save backup file</button>'+
 '<label>Restore from backup file</label><input type="file" accept=".json,application/json" onchange="restore(this)"></div>'}
-function saveSet(){S.settings={name:$('sn').value.trim(),employer:$('se').value.trim(),rate:parseFloat($('sr').value)||0};save();alert('Settings saved.');go()}
+function saveSet(){S.settings={name:$('sn').value.trim(),employer:$('se').value.trim(),rate:parseFloat($('sr').value)||0,email:$('sm').value.trim()};save();alert('Settings saved.');go()}
 
 async function deliver(blob,name){const f=new File([blob],name,{type:blob.type});
 try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==='AbortError')return}
@@ -127,7 +129,8 @@ function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader()
 if(!d.entries||!d.settings)throw 0;if(!confirm('Replace current data with this backup ('+d.entries.length+' entries)?'))return;S=d;save();go('att')}
 catch(e){alert('This file is not a valid S Tracker backup. (Encrypted backups from the old app cannot be opened here.)')}};r.readAsText(f)}
 
-function pdf(kind){const sm=kind==='summary',l=inM(sm?null:kind);if(!l.length)return;
+function pdf(kind){const r=makePdf(kind);if(r)deliver(r.blob,r.name)}
+function makePdf(kind){const sm=kind==='summary',l=inM(sm?null:kind);if(!l.length)return;
 if(!window.jspdf){alert('PDF tool could not load. Please check your internet connection.');return}
 const doc=new jspdf.jsPDF(),x=sum(l),paid=kind==='paid';
 doc.setFontSize(20);doc.setFont(undefined,'bold');doc.text(sm?'Monthly Summary':paid?'Payment Report':'Work Report',105,20,{align:'center'});
@@ -140,7 +143,18 @@ didParseCell:h=>{if(h.row.index===body.length-1)h.cell.styles.fontStyle='bold'}}
 doc.setFontSize(10);const y=doc.lastAutoTable.finalY+10;doc.text('Days worked: '+x.d,14,y);
 if(sm){const pa=sum(l.filter(e=>e.status==='paid')),pe=sum(l.filter(e=>e.status==='pending'));
 doc.text('Paid: '+eur(pa.a)+' ('+hm(pa.m)+')',14,y+7);doc.text('Pending: '+eur(pe.a)+' ('+hm(pe.m)+')',14,y+14)}
-deliver(doc.output('blob'),(sm?'monthly-summary-':paid?'payment-report-':'work-report-')+month+'.pdf')}
+return {blob:doc.output('blob'),name:(sm?'monthly-summary-':paid?'payment-report-':'work-report-')+month+'.pdf'}}
+
+function markSent(m){S.sent=S.sent||{};S.sent[m]=1;save();go()}
+async function emailMonth(mm){const keep=month;month=mm;let r;try{r=makePdf('summary')}finally{month=keep}
+if(!r)return alert('No entries for '+monthName(mm)+'.');
+const bn='s-tracker-'+todayISO()+'.json',bj=JSON.stringify(S);
+const data={files:[new File([r.blob],r.name,{type:'application/pdf'}),new File([bj],bn,{type:'application/json'})],title:'S Tracker – '+monthName(mm),text:'Monthly report '+monthName(mm)};
+try{if(navigator.canShare&&navigator.canShare(data)){await navigator.share(data);markSent(mm);return}}catch(e){if(e.name==='AbortError')return}
+await deliver(r.blob,r.name);await deliver(new Blob([bj],{type:'application/json'}),bn);markSent(mm)}
+function banner(){const d=new Date(),y=d.getFullYear(),m=d.getMonth(),pm=m===0?(y-1)+'-12':y+'-'+pad(m);
+if((S.sent&&S.sent[pm])||(S.skip&&S.skip[pm])||!S.entries.some(e=>e.date.startsWith(pm)))return '';
+return '<div class="card"><h2>'+monthName(pm)+' report is ready</h2><p class="mut">Email the monthly summary PDF and a backup file'+(S.settings.email?' to '+esc(S.settings.email):'')+'.</p><div class="row"><button class="p" onclick="emailMonth(\''+pm+'\')">Email report</button><button class="o" onclick="S.skip=S.skip||{};S.skip[\''+pm+'\']=1;save();go()">Skip</button></div></div>'}
 go();
 </script>
 </body>
