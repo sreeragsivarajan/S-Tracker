@@ -49,12 +49,7 @@ nav span{display:block;font-size:20px}
 <nav id="nav"></nav>
 <script>
 const KEY='stracker_v1';
-const P=(d,s,e,a)=>({id:'s'+d+s,date:'2026-11-'+d,start:s,end:e,note:'Probe',status:'paid',amt:a});
-const Q=(d,s,e)=>({id:'s'+d+s,date:'2026-11-'+d,start:s,end:e,note:'Mini Job',status:'pending'});
-const SEED={settings:{name:'Sreerag Pulinchuvattil Sivarajan',employer:'Taj Mahal Indisches Restaurant - Neustrelitz',rate:6},entries:[
-P('02','18:00','21:00',8.37),P('03','18:00','21:00',8.37),P('04','18:00','21:00',8.37),P('05','18:00','21:00',8.37),P('06','12:00','21:30',26.52),
-Q('09','18:00','19:00'),Q('11','18:00','21:00'),Q('13','12:00','18:00'),Q('15','12:00','20:30'),Q('16','18:00','20:30'),
-Q('19','18:00','21:00'),Q('20','17:00','21:30'),Q('24','18:00','21:00'),Q('25','18:00','21:00')]};
+const SEED={settings:{name:'',employer:'',rate:0,email:''},entries:[]};
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.entries)S=JSON.parse(JSON.stringify(SEED));
