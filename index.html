@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="S Tracker">
+<meta name="theme-color" content="#0a1020">
+<title>S Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{--bg:#0a1020;--card:#121a2e;--line:#26355a;--tx:#eef1fb;--mut:#9aa6c7;--blue:#3b82f6;--green:#4fa87d;--red:#e5646e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif}
+#main{padding:calc(env(safe-area-inset-top,0px) + 18px) 16px 110px;max-width:560px;margin:0 auto}
+h1{font-size:30px;margin:6px 0 14px;letter-spacing:-.5px}
+h2{font-size:22px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:0 0 14px}
+.big{border-radius:26px;padding:22px;margin:0 0 14px;color:#fff}
+.big.b{background:linear-gradient(135deg,#3b6cf0,#4ea9d4)}
+.big.g{background:linear-gradient(135deg,#3f9a72,#5ab88d)}
+.big small{display:block;letter-spacing:.08em;font-weight:600;opacity:.9;font-size:13px}
+.big b{display:block;font-size:42px;margin:6px 0;letter-spacing:-1px}
+label{display:block;color:var(--mut);font-size:14px;margin:12px 0 6px}
+input,select{width:100%;background:#0a1020;color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:13px;font-size:17px;min-height:48px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{font:inherit;font-weight:600;border:0;border-radius:16px;padding:14px;min-height:50px;cursor:pointer;color:var(--tx);background:#1d2b4f;width:100%}
+button.p{background:var(--blue);color:#fff}button.o{background:transparent;border:1px solid var(--line)}
+button.s{width:auto;min-height:38px;padding:8px 12px;font-size:14px}
+.it{display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}
+.it:last-child{border:0}.it .l{flex:1}.it .r{text-align:right}
+.it small{color:var(--mut);display:block}.it .r b{font-size:18px}
+.it input[type=checkbox]{width:24px;min-height:24px;height:24px}
+.stat{display:flex;gap:10px}.stat div{flex:1;text-align:center;border:1px solid var(--line);border-radius:18px;padding:14px}
+.stat small{color:var(--mut);display:block}.stat b{font-size:22px}
+.mut{color:var(--mut)}.empty{color:var(--mut);padding:10px 0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 10px);background:var(--bg);border-top:1px solid var(--line)}
+nav button{flex:1;padding:8px 2px;font-size:12px;min-height:54px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+nav button.on{border-color:var(--blue);color:#6ea8ff;background:#172447}
+nav span{display:block;font-size:20px}
+.ok{color:var(--green)}
+</style>
+</head>
+<body>
+<div id="main"></div>
+<nav id="nav"></nav>
+<script>
+const KEY='stracker_v1';
+const P=(d,s,e,a)=>({id:'s'+d+s,date:'2026-11-'+d,start:s,end:e,note:'Probe',status:'paid',amt:a});
+const Q=(d,s,e)=>({id:'s'+d+s,date:'2026-11-'+d,start:s,end:e,note:'Mini Job',status:'pending'});
+const SEED={settings:{name:'Sreerag Pulinchuvattil Sivarajan',employer:'Taj Mahal Indisches Restaurant - Neustrelitz',rate:6},entries:[
+P('02','18:00','21:00',8.37),P('03','18:00','21:00',8.37),P('04','18:00','21:00',8.37),P('05','18:00','21:00',8.37),P('06','12:00','21:30',26.52),
+Q('09','18:00','19:00'),Q('11','18:00','21:00'),Q('13','12:00','18:00'),Q('15','12:00','20:30'),Q('16','18:00','20:30'),
+Q('19','18:00','21:00'),Q('20','17:00','21:30'),Q('24','18:00','21:00'),Q('25','18:00','21:00')]};
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.entries)S=JSON.parse(JSON.stringify(SEED));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Could not save in this browser. Please take a backup file.')}};
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const mins=e=>{const [a,b]=e.start.split(':').map(Number),[c,d]=e.end.split(':').map(Number);return (c*60+d)-(a*60+b)};
+const hm=m=>Math.floor(m/60)+'h '+pad(m%60)+'m';
+const amt=e=>e.status==='paid'&&e.amt!=null?e.amt:mins(e)/60*S.settings.rate;
+const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
+const fd=iso=>new Date(iso+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}).replace(/^(\w+)/,'$1,');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tab='today',month=todayISO().slice(0,7),sel={};
+const TABS=[['today','▦','Today'],['att','☰','Attendance'],['pend','◔','Pending'],['paid','☑','Paid'],['set','⚙','Settings']];
+const monthName=m=>new Date(m+'-15T12:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+const months=()=>{const s=new Set(S.entries.map(e=>e.date.slice(0,7)));s.add(todayISO().slice(0,7));return [...s].sort().reverse()};
+const inM=st=>S.entries.filter(e=>e.date.startsWith(month)&&(!st||e.status===st)).sort((a,b)=>a.date<b.date?-1:1);
+const sum=l=>({m:l.reduce((a,e)=>a+mins(e),0),a:l.reduce((a,e)=>a+amt(e),0),d:new Set(l.map(e=>e.date)).size});
+const monthSel=()=>'<label>Month</label><select onchange="month=this.value;sel={};go()">'+months().map(m=>'<option value="'+m+'"'+(m===month?' selected':'')+'>'+monthName(m)+'</option>').join('')+'</select><div style="height:14px"></div>';
+const big=(cls,t,a,t2)=>'<div class="big '+cls+'"><small>'+t+'</small><b>'+a+'</b>'+t2+'</div>';
+
+function go(t){if(t)tab=t;
+$('nav').innerHTML=TABS.map(x=>'<button class="'+(x[0]===tab?'on':'')+'" onclick="go(\''+x[0]+'\')"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
+const v={today:vToday,att:vAtt,pend:vPend,paid:vPaid,set:vSet}[tab];
+$('main').innerHTML='<h1>S Tracker</h1>'+v();window.scrollTo(0,0)}
+
+function vToday(){return '<div class="card"><h2>Did you work today?</h2><label>Date</label><input type="date" id="d" value="'+todayISO()+'">'+
+'<div class="row"><div><label>Start</label><input type="time" id="s"></div><div><label>End</label><input type="time" id="e"></div></div>'+
+'<div class="row" style="margin-top:12px"><button onclick="pre(\'18:00\',\'21:00\')">Part time<br>18:00 – 21:00</button><button onclick="pre(\'12:00\',\'21:00\')">Full time<br>12:00 – 21:00</button></div>'+
+'<label>Note (optional)</label><input id="n" placeholder="e.g. Mini Job"><div style="height:14px"></div><button class="p" onclick="add()">Save</button></div>'+
+'<p class="mut" id="msg"></p>'+monthSelHide()}
+function monthSelHide(){const l=S.entries.filter(e=>e.date.startsWith(todayISO().slice(0,7)));const x=sum(l);return '<div class="stat"><div><small>This month</small><b>'+hm(x.m)+'</b></div><div><small>Days</small><b>'+x.d+'</b></div></div>'}
+function pre(a,b){$('s').value=a;$('e').value=b}
+function add(){const d=$('d').value,s=$('s').value,e=$('e').value;
+if(!d||!s||!e){$('msg').textContent='Please fill date, start and end.';return}
+const en={id:'e'+Date.now(),date:d,start:s,end:e,note:$('n').value.trim(),status:'pending'};
+if(mins(en)<=0){$('msg').textContent='End time must be after start time.';return}
+S.entries.push(en);save();month=d.slice(0,7);go('today');$('msg').innerHTML='<span class="ok">Saved: '+fd(d)+', '+hm(mins(en))+'</span>'}
+
+function rows(l,paid){return l.length?l.map(e=>'<div class="it">'+(paid===0?'<input type="checkbox" '+(sel[e.id]!==false?'checked':'')+' onchange="sel[\''+e.id+'\']=this.checked">':'')+
+'<div class="l">'+fd(e.date)+'<small>'+e.start+' – '+e.end+(e.note?' · '+esc(e.note):'')+'</small></div><div class="r"><b>'+hm(mins(e))+'</b><small>'+eur(amt(e))+'</small></div>'+
+(paid===2?'<button class="s o" style="width:auto" onclick="del(\''+e.id+'\')">✕</button>':'')+'</div>').join(''):'<div class="empty">Nothing here for this month.</div>'}
+
+function vAtt(){const l=inM(),x=sum(l),p=sum(inM('paid')),q=sum(inM('pending'));
+return monthSel()+'<div class="card"><h2>Monthly Summary</h2><p class="mut">'+x.d+' days · '+hm(x.m)+'</p><div class="stat"><div><small>Paid</small><b>'+eur(p.a)+'</b></div><div><small>Pending</small><b>'+eur(q.a)+'</b></div></div></div>'+
+big('b','TOTAL WORKED',hm(x.m),x.d+' days')+'<div class="card">'+rows(l,2)+'</div>'+
+(l.length?'<button class="p" onclick="pdf(\'summary\')">Monthly summary (PDF)</button>':'')}
+function vPend(){const l=inM('pending'),x=sum(l);
+return monthSel()+'<h2>Pending</h2>'+big('b','AMOUNT PENDING',eur(x.a),hm(x.m)+' · '+x.d+' days')+'<div class="card">'+rows(l,0)+'</div>'+
+(l.length?'<button class="p" onclick="markPaid()">Mark selected as paid</button><div style="height:10px"></div><button class="o" onclick="pdf(\'pending\')">Work report (PDF)</button>':'')}
+function vPaid(){const l=inM('paid'),x=sum(l);
+return monthSel()+'<h2>Paid</h2>'+big('g','TOTAL RECEIVED',eur(x.a),hm(x.m)+' · '+x.d+' days')+'<div class="card">'+rows(l,1)+'</div>'+
+(l.length?'<button class="o" onclick="pdf(\'paid\')">Payment report (PDF)</button><div style="height:10px"></div><button class="o" onclick="unpay()">Move all back to pending</button>':'')}
+function markPaid(){const l=inM('pending').filter(e=>sel[e.id]!==false);if(!l.length)return alert('Select at least one day.');
+if(!confirm('Mark '+l.length+' day(s) as paid?'))return;
+l.forEach(e=>{e.amt=Math.round(mins(e)/60*S.settings.rate*100)/100;e.status='paid'});sel={};save();go()}
+function unpay(){if(!confirm('Move all paid days of this month back to pending?'))return;inM('paid').forEach(e=>{e.status='pending';delete e.amt});save();go()}
+function del(id){if(!confirm('Delete this entry?'))return;S.entries=S.entries.filter(e=>e.id!==id);save();go()}
+
+function vSet(){const s=S.settings;return '<div class="card"><label>Your name</label><input id="sn" value="'+esc(s.name)+'"><label>Employer</label><input id="se" value="'+esc(s.employer)+'">'+
+'<label>Hourly rate (€)</label><input id="sr" type="number" step="0.01" inputmode="decimal" value="'+s.rate+'"><div style="height:14px"></div><button class="p" onclick="saveSet()">Save settings</button></div>'+
+'<div class="card"><h2>Backup</h2><p class="mut">Save a backup file regularly and keep it in iCloud or Google Drive.</p><button onclick="backup()">Save backup file</button>'+
+'<label>Restore from backup file</label><input type="file" accept=".json,application/json" onchange="restore(this)"></div>'}
+function saveSet(){S.settings={name:$('sn').value.trim(),employer:$('se').value.trim(),rate:parseFloat($('sr').value)||0};save();alert('Settings saved.');go()}
+
+async function deliver(blob,name){const f=new File([blob],name,{type:blob.type});
+try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==='AbortError')return}
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function backup(){deliver(new Blob([JSON.stringify(S)],{type:'application/json'}),'s-tracker-'+todayISO()+'.json')}
+function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);
+if(!d.entries||!d.settings)throw 0;if(!confirm('Replace current data with this backup ('+d.entries.length+' entries)?'))return;S=d;save();go('att')}
+catch(e){alert('This file is not a valid S Tracker backup. (Encrypted backups from the old app cannot be opened here.)')}};r.readAsText(f)}
+
+function pdf(kind){const sm=kind==='summary',l=inM(sm?null:kind);if(!l.length)return;
+if(!window.jspdf){alert('PDF tool could not load. Please check your internet connection.');return}
+const doc=new jspdf.jsPDF(),x=sum(l),paid=kind==='paid';
+doc.setFontSize(20);doc.setFont(undefined,'bold');doc.text(sm?'Monthly Summary':paid?'Payment Report':'Work Report',105,20,{align:'center'});
+doc.setFontSize(10);doc.text(['Employee: '+S.settings.name,'Employer: '+S.settings.employer,'Period: '+fd(l[0].date)+' to '+fd(l[l.length-1].date)],105,29,{align:'center'});
+const head=sm?['Date','Shift','Hours','Amount','Status']:paid?['Date','Shift','Hours worked','Amount received']:['Date','Start','End','Hours'];
+const body=l.map(e=>sm?[fd(e.date)+(e.note?'\n'+e.note:''),e.start+' - '+e.end,hm(mins(e)),eur(amt(e)),e.status==='paid'?'Paid':'Pending']:paid?[fd(e.date)+(e.note?'\n'+e.note:''),e.start+' - '+e.end,hm(mins(e)),eur(amt(e))]:[fd(e.date),e.start,e.end,hm(mins(e))]);
+body.push(sm?['Total','',hm(x.m),eur(x.a),'']:paid?['Total received','',hm(x.m),eur(x.a)]:['Total','','',hm(x.m)]);
+doc.autoTable({startY:50,head:[head],body,theme:'grid',styles:{fontSize:9},headStyles:{fillColor:[230,238,250],textColor:20},
+didParseCell:h=>{if(h.row.index===body.length-1)h.cell.styles.fontStyle='bold'}});
+doc.setFontSize(10);const y=doc.lastAutoTable.finalY+10;doc.text('Days worked: '+x.d,14,y);
+if(sm){const pa=sum(l.filter(e=>e.status==='paid')),pe=sum(l.filter(e=>e.status==='pending'));
+doc.text('Paid: '+eur(pa.a)+' ('+hm(pa.m)+')',14,y+7);doc.text('Pending: '+eur(pe.a)+' ('+hm(pe.m)+')',14,y+14)}
+deliver(doc.output('blob'),(sm?'monthly-summary-':paid?'payment-report-':'work-report-')+month+'.pdf')}
+go();
+</script>
+</body>
+</html>
